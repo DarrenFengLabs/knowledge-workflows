@@ -164,7 +164,7 @@ python3 <SKILL_DIR>/scripts/coverage.py <任务目录>/ledger.jsonl <任务目�
 ## 命名、过程稿与任务目录
 
 - 周期性导读：`📊<信源>导读_YYYY-MM-DD至MM-DD.md`
-- 专题总纲：`📚<信源>总纲_YYYY-MM至MM.md`
+- 专题总纲：`🧭<信源>总纲_YYYY-MM至MM.md`
 
 日期区间是内容覆盖的范围，不是整理日期；信源用稳定的通称。成品写进 `OUTPUT_DIR` 根目录，同名文件不覆盖。
 
