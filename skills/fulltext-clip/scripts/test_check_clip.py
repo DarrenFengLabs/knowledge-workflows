@@ -12,14 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check_clip import check  # noqa: E402
 
-BG = """## 背景信息
-
-| 项目 | 内容 |
-| --- | --- |
-| 原标题 | [标题](https://example.com) |
-| 来源 | 测试 |
-| 发布时间 | 2026-09-01 |
-| 规模 | 10 分钟 · 正文约 1,000 字 |
+BG = """---
+创建时间: 2026-09-02
+发布时间: 2026-09-01
+链接: "[标题](https://example.com)"
+来源: 测试
+规模: 10 分钟 · 正文约 1,000 字
+tags:
+---
 """
 
 
@@ -35,6 +35,16 @@ def codes(text, **ctx):
 
 
 class CheckClip(unittest.TestCase):
+    def test_properties_required(self):
+        body = "### 开场\n\n因为<u>教育是最重要的事</u>。我们做了很多年。"
+        no_props = doc(body).split("---\n", 2)[2]
+        self.assertIn("S1", codes(no_props))
+        self.assertIn("S3", codes(doc(body).replace("规模: 10 分钟 · 正文约 1,000 字\n", "")))
+        self.assertNotIn("S1", codes(doc(body)))
+        link = '链接: "[标题](https://example.com)"\n'
+        self.assertNotIn("S3", codes(doc(body).replace(link, "原标题: 本地文件的标题\n")))
+        self.assertIn("S3", codes(doc(body).replace(link, "")))
+
     def test_good_doc_passes(self):
         body = "### 开场\n\n🎙️ 你为什么做这件事？\n\n因为<u>教育是最重要的事</u>。我们做了很多年。"
         self.assertEqual(codes(doc(body), job=True, content_type="采访", has_labels=True), set())
@@ -42,10 +52,6 @@ class CheckClip(unittest.TestCase):
     def test_first_line_and_h1(self):
         self.assertIn("S1", codes("# 标题\n\n" + doc("正文。")))
         self.assertIn("S2", codes(doc("# 不该有的一级标题\n\n正文。")))
-
-    def test_background_table_required(self):
-        text = doc("正文。").replace("| 规模 | 10 分钟 · 正文约 1,000 字 |\n", "")
-        self.assertIn("S3", codes(text))
 
     def test_raw_labels(self):
         self.assertIn("U1", codes(doc("1号讲话人：你好。\n\n讲话人 2：你好。")))

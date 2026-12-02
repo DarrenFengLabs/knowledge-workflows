@@ -135,8 +135,13 @@ def split_frontmatter(text: str) -> tuple[dict, str]:
 
 def _yaml_scalar(val: str) -> str:
     val = val.strip()
-    if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
-        val = val[1:-1]
+    if len(val) >= 2 and val[0] == val[-1] == '"':
+        try:
+            return json.loads(val)
+        except ValueError:
+            return val[1:-1]
+    if len(val) >= 2 and val[0] == val[-1] == "'":
+        return val[1:-1].replace("''", "'")
     return val
 
 
@@ -157,8 +162,39 @@ def _cell(s: str) -> str:
     return s.replace("|", "\\|").replace("[", "\\[").replace("]", "\\]").replace("<", "\\<")
 
 
+CLIP_ROW_ORDER = ["链接", "原标题", "来源", "发布时间", "规模", "说话人"]
+CLIP_SKIP = {"创建时间", "tags", "aliases", "cssclasses"}
+
+
+def is_clip_meta(meta: dict) -> bool:
+    """fulltext-clip 的属性区：有链接、原标题、规模或说话人，或者「来源」写的是一句话而不是网址（早期剪藏没有链接）。"""
+    src = _plain(meta.get("来源", ""))
+    return any(k in meta for k in ("链接", "原标题", "规模", "说话人")) or bool(src and not src.startswith("http"))
+
+
+def clip_meta_table(meta: dict) -> str:
+    """fulltext-clip 的成品（属性区有「链接」）：除创建时间和 tags，整张转成「背景信息」表；
+    「链接」一项叫原标题，顺序和改用属性区之前的表一样，其余属性按原顺序排在后面。"""
+    keys = [k for k in CLIP_ROW_ORDER if k in meta] + [k for k in meta if k not in CLIP_ROW_ORDER and k not in CLIP_SKIP]
+    rows = []
+    for k in keys:
+        text = _plain(meta[k])
+        if not text:
+            continue
+        if k == "链接":
+            m = re.fullmatch(r"\[(.*)\]\((\S+)\)", text)
+            rows.append(("原标题", f"[{_cell(m.group(1))}]({m.group(2)})" if m else _cell(text)))
+        else:
+            rows.append((k, _cell(text)))
+    lines = ["## 背景信息", "", "| 项目 | 内容 |", "| --- | --- |"] + [f"| {k} | {v} |" for k, v in rows]
+    return "\n".join(lines) + "\n\n" if rows else ""
+
+
 def meta_table(meta: dict) -> str:
-    """只留来源链接、作者、发布时间，做成和 fulltext-clip 成品开头一样的「背景信息」表。"""
+    """属性区做成飞书文档开头的「背景信息」表。fulltext-clip 的成品整张转（见 clip_meta_table）；
+    网页剪藏插件等存的只留来源链接、作者、发布时间。"""
+    if is_clip_meta(meta):
+        return clip_meta_table(meta)
 
     def pick(name):
         for k in META_KEYS[name]:

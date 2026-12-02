@@ -49,6 +49,25 @@ class Frontmatter(unittest.TestCase):
         self.assertEqual(body, "正文\n")
         self.assertIn("| 来源 | [原文链接](https://mp.weixin.qq.com/s/x) |", a.meta_table(meta))
 
+    def test_fulltext_clip_properties(self):
+        text = ("---\n创建时间: 2026-11-29\n发布时间: 2026-11-28\n链接: \"[标题｜副题](https://a.com/e)\"\n"
+                "来源: 播客《42章经》· 小宇宙\n规模: 72 分钟 · 正文约 2.1 万字\n说话人: 主持 曲凯\n说明: 旧稿的说明\ntags:\n---\n\n## 正文\n")
+        meta, body = a.split_frontmatter(text)
+        self.assertEqual(body, "## 正文\n")
+        t = a.meta_table(meta)
+        self.assertEqual(t.strip().splitlines()[4:], ["| 原标题 | [标题｜副题](https://a.com/e) |", "| 来源 | 播客《42章经》· 小宇宙 |",
+                                             "| 发布时间 | 2026-11-28 |", "| 规模 | 72 分钟 · 正文约 2.1 万字 |",
+                                             "| 说话人 | 主持 曲凯 |", "| 说明 | 旧稿的说明 |"])
+        self.assertNotIn("创建时间", t)
+
+    def test_old_clip_without_link(self):
+        meta, _ = a.split_frontmatter("---\n创建时间: 2026-07-01\n发布时间: 2026-04-29\n来源: YouTube 频道「AI Engineer」\ntags:\n---\n正文")
+        self.assertEqual(a.meta_table(meta).strip().splitlines()[4:], ["| 来源 | YouTube 频道「AI Engineer」 |", "| 发布时间 | 2026-04-29 |"])
+
+    def test_quoted_value_unescaped(self):
+        meta, _ = a.split_frontmatter('---\n链接: "[含\\"引号\\"](https://a.com)"\n---\n')
+        self.assertEqual(meta["链接"], '[含"引号"](https://a.com)')
+
     def test_no_frontmatter(self):
         meta, body = a.split_frontmatter("## 背景信息\n\n正文 --- 不是属性区\n")
         self.assertEqual(meta, {})

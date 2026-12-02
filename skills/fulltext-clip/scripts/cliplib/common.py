@@ -232,6 +232,55 @@ def sanitize_filename(name: str, limit: int = 120) -> str:
     return name[:limit].rstrip(" .") or "未命名"
 
 
+# ---------- 属性区（Obsidian 笔记属性） ----------
+
+PROP_LINE = re.compile(r"^([^\s:#-][^:]*):[ \t]*(.*)$")
+_YAML_RISKY_START = set("[]{}&*!|>'\"%@`#,?:-~ \t")
+_YAML_RISKY_WORD = re.compile(r"(?i)true|false|yes|no|on|off|null|~|[-+]?(\d[\d_]*)?\.?\d+(e[-+]?\d+)?")
+
+
+def yaml_value(value) -> str:
+    """属性值写成一行 YAML：普通文字原样写；会被 YAML 误读的（开头是方括号等符号、含“: ”、像数字或布尔）加双引号。
+    日期 YYYY-MM-DD 原样写，Obsidian 会认成日期。"""
+    s = re.sub(r"\s*\n\s*", " ", str(value if value is not None else "")).strip()
+    if not s:
+        return '""'
+    if s[0] in _YAML_RISKY_START or ": " in s or " #" in s or s.endswith(":") or _YAML_RISKY_WORD.fullmatch(s):
+        return json.dumps(s, ensure_ascii=False)
+    return s
+
+
+def frontmatter(rows: list[tuple[str, object]]) -> str:
+    """按顺序写属性区；值为 None 的写成空属性（如 tags）。"""
+    lines = ["---"]
+    for k, v in rows:
+        lines.append(f"{k}:" if v is None else f"{k}: {yaml_value(v)}")
+    lines.append("---")
+    return "\n".join(lines)
+
+
+def split_props(text: str) -> tuple[dict, str] | None:
+    """拆出开头的属性区，返回（属性, 其余正文）；开头没有属性区时返回 None。只认一行一个的“键: 值”。"""
+    lines = text.lstrip("﻿").split("\n")
+    if not lines or lines[0].strip() != "---":
+        return None
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            props = {}
+            for line in lines[1:i]:
+                m = PROP_LINE.match(line)
+                if m:
+                    v = m.group(2).strip()
+                    if len(v) >= 2 and v[0] == v[-1] == '"':
+                        try:
+                            v = json.loads(v)
+                        except ValueError:
+                            v = v[1:-1]
+                    props[m.group(1).strip()] = v
+            return props, "\n".join(lines[i + 1:])
+    return None
+
+
 def parse_marker(line: str):
     """返回 (段号, 时间, 标签, 文字) 或 None。"""
     m = MARKER.match(line)

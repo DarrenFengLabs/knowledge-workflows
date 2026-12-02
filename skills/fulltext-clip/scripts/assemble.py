@@ -7,9 +7,9 @@
   python3 scripts/assemble.py publish --job-dir <任务目录> --output-dir <成品目录> [--overwrite | --rename] [--force]
 
 build 读 meta.json、sheet.json、header.md（大纲、术语）、out/*（正文）、tail.md（补充细节），
-生成 final.md：背景信息表由脚本按元信息生成，规模里的字数按成品正文实数计算；
+生成 final.md：开头的属性区由脚本按元信息生成，规模里的字数按成品正文实数计算；
 翻译档按 tasks.json 的 bilingual：英文干净的块按段落编号把英文原文（灰色字）与中文译文配对，只出中文时去掉段号。
-准备脚本判为疑似节选（文字量不足按时长估算下限的 60%）时，规模一栏注明。
+准备脚本判为疑似节选（文字量不足按时长估算下限的 60%）时，规模一项注明。
 小标题行末尾的段号（〔s12〕）换成原片时间点，YouTube、B站做成可点击的跳转链接。
 digest 把收尾要看的东西压成一屏：工作单要点、互动数、各块小标题和笔记、全部〔?〕、断在句中的接缝、读者画像。
 publish 按“发布日期_中文标题.md”命名，同名不覆盖（除非 --overwrite 或 --rename），写入后回读核对。
@@ -30,16 +30,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cliplib.common import (  # noqa: E402
-    BEIJING, EN_OPEN, EN_RE, count_cjk, drop_en, en_wrap, minutes_text, parse_hms, parse_marker, read_json, read_segments, sanitize_filename,
+    BEIJING, EN_OPEN, EN_RE, count_cjk, drop_en, en_wrap, frontmatter, minutes_text, parse_hms, parse_marker, read_json, read_segments, sanitize_filename,
     strip_markup, update_status,
 )
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 HEADING_MARK = re.compile(r"^(#{2,4} .*?)[ \t]*〔([sp]\d+)〕[ \t]*$", re.M)
-
-
-def cell(v) -> str:
-    return str(v or "").replace("|", "／").replace("\n", " ").strip()
 
 
 def size_text(body: str, bilingual: bool) -> str:
@@ -54,22 +50,23 @@ def size_text(body: str, bilingual: bool) -> str:
     return f"正文{zh(len(plain))}"
 
 
-def background(meta: dict, sheet: dict, body: str, bilingual: bool, stats: dict | None = None) -> str:
+def properties(meta: dict, sheet: dict, body: str, bilingual: bool, stats: dict | None = None) -> str:
+    """成品开头的属性区，和主库的知识模版一致（创建时间、tags），再加来源的几项，整篇复制进主库就能直接用。"""
     title = sheet.get("title") or meta.get("title") or "未注明"
     url = sheet.get("url") if "url" in sheet else meta.get("url")
-    title_cell = f"[{cell(title)}]({url})" if url else cell(title)
     published = sheet.get("published") or meta.get("published_date") or "未注明"
     duration = minutes_text(meta.get("duration_s"))
     scale = " · ".join(x for x in [duration, size_text(body, bilingual)] if x)
     cov = (stats or {}).get("coverage") or {}
     if cov.get("suspect") and cov.get("ratio") is not None:
         scale += f"（疑似节选：原稿文字量只有按时长估算下限的 {cov['ratio']:.0%}）"
-    rows = [("原标题", title_cell), ("来源", cell(sheet.get("source_line") or meta.get("source") or "未注明")),
-            ("发布时间", cell(published)), ("规模", scale)]
+    rows = [("创建时间", dt.datetime.now(BEIJING).date().isoformat()), ("发布时间", published),
+            ("链接", f"[{title}]({url})") if url else ("原标题", title),
+            ("来源", sheet.get("source_line") or meta.get("source") or "未注明"), ("规模", scale)]
     if sheet.get("speakers_line"):
-        rows.append(("说话人", cell(sheet["speakers_line"])))
-    lines = ["## 背景信息", "", "| 项目 | 内容 |", "| --- | --- |"] + [f"| {k} | {v} |" for k, v in rows]
-    return "\n".join(lines)
+        rows.append(("说话人", sheet["speakers_line"]))
+    rows.append(("tags", None))
+    return frontmatter(rows)
 
 
 def merge_translation(job: Path, chunk: str, zh_file: Path, bilingual: bool) -> tuple[str, list[str]]:
@@ -220,7 +217,7 @@ def cmd_build(args) -> int:
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
     bilingual = EN_OPEN in body
     stats = read_json(job / "stats.json", {}) or {}
-    parts = [background(meta, sheet, body, bilingual, stats)]
+    parts = [properties(meta, sheet, body, bilingual, stats)]
     header = job / "header.md"
     if header.exists() and header.read_text(encoding="utf-8").strip():
         parts.append(header.read_text(encoding="utf-8").strip())

@@ -173,8 +173,10 @@ class EndToEnd(unittest.TestCase):
         r = run(HERE / "assemble.py", "build", "--job-dir", job)
         self.assertEqual(r.returncode, 0, r.stderr)
         final = (job / "final.md").read_text(encoding="utf-8")
-        self.assertTrue(final.startswith("## 背景信息\n\n| 项目 | 内容 |"))
-        self.assertIn("| 原标题 | [文章](https://example.com/a) |", final)
+        self.assertTrue(final.startswith("---\n创建时间: "))
+        self.assertIn('链接: "[文章](https://example.com/a)"', final)
+        self.assertIn("发布时间: 2026-09-01\n", final)
+        self.assertIn("\ntags:\n---\n", final)
         self.assertIn("## 正文", final)
 
     def test_bilingual_default(self):

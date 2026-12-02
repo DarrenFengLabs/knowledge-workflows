@@ -9,7 +9,7 @@
   没整理   残留平台说话人标签、段落标记、时间码、口头禅、小写英文缩写（识别错误），字数几乎没变
   删多了   字数比例偏低（全篇和每块分别算；翻译按“中文汉字数 / 原稿英文词数”算，双语稿也算）
   标错人   人名加粗；单人内容出现 🎙️；无标签原稿里出现“名字：”或“说话人N”；同一段既有 🎙️ 又有名字
-  格式     结构顺序、背景表必填项、一级标题、双语配对、强调标记、下划线密度；列出全部〔?〕
+  格式     开头的属性区和必填项、结构顺序、一级标题、双语配对、强调标记、下划线密度；列出全部〔?〕
 “违规”要修，“提醒”要看一眼再决定。有违规时退出码为 1。
 强调标记的判定与 notes-with-media/scripts/check_format.py 同源，改一处同步另一处。
 """
@@ -25,10 +25,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cliplib.analyze import FILLERS_ZH, LOWER_OK, filler_rate  # noqa: E402
-from cliplib.common import EN_OPEN, count_cjk, drop_en, read_json, read_segments, strip_markup, update_status, write_json  # noqa: E402
+from cliplib.common import (  # noqa: E402
+    EN_OPEN, count_cjk, drop_en, read_json, read_segments, split_props, strip_markup, update_status, write_json,
+)
 
-META_SECTIONS = ["背景信息", "全文大纲", "术语速查", "正文", "补充细节", "拟入表"]
-BG_REQUIRED = ["原标题", "来源", "发布时间", "规模"]
+META_SECTIONS = ["全文大纲", "术语速查", "正文", "补充细节", "拟入表"]
+PROPS_REQUIRED = ["创建时间", "发布时间", "来源", "规模"]  # 另需「链接」或「原标题」（没有网址时）
 RAW_LABEL = re.compile(r"\d+号讲话人|讲话人\s?\d+|(?<![A-Za-z])Speaker\s?\d+|发言人\s?\d+")
 TIMECODE = re.compile(r"(?<![\d:])\d{1,2}:\d{2}:\d{2}(?![\d:])")
 BOLD_NAME = re.compile(r"^(?:\*\*[^*\n]{1,24}[：:]\*\*|\*\*[^*\n]{1,24}\*\*[：:])")
@@ -157,18 +159,18 @@ def check(text: str, ctx: dict) -> dict:
     lines = text.splitlines()
     sections = split_sections(text)
     names = [s["name"] for s in sections if s["name"]]
-    first = next((l for l in lines if l.strip()), "")
-    if first.strip() != "## 背景信息":
-        add("违规", "S1", "第一行应是 `## 背景信息`", 1, first)
+    parsed = split_props(text)
+    if parsed is None:
+        add("违规", "S1", "开头应是属性区（`---` 包起来的创建时间、发布时间、链接、来源、规模等）", 1, lines[0] if lines else "")
+    else:
+        missing = [k for k in PROPS_REQUIRED if k not in parsed[0]]
+        if "链接" not in parsed[0] and "原标题" not in parsed[0]:
+            missing.append("链接（没有网址时写原标题）")
+        if missing:
+            add("违规", "S3", "属性区缺：" + "、".join(missing), 1)
     for no, line in enumerate(lines, 1):
         if re.match(r"^# ", line):
             add("违规", "S2", "不写一级标题（标题在文件名里）", no, line)
-    bg = next((s for s in sections if s["name"] == "背景信息"), None)
-    if bg:
-        rows = {m.group(1).strip() for _, l in bg["lines"] for m in [re.match(r"^\|\s*([^|]+?)\s*\|", l)] if m}
-        missing = [k for k in BG_REQUIRED if k not in rows]
-        if missing:
-            add("违规", "S3", "背景信息应为两列表格，缺：" + "、".join(missing), bg["start"])
     order = [n for n in names if n in META_SECTIONS]
     if order != sorted(order, key=META_SECTIONS.index):
         add("提醒", "S4", "栏目顺序应为：" + " → ".join(META_SECTIONS), None, " / ".join(order))
