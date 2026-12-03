@@ -81,6 +81,18 @@ def update_status(job_dir: Path, **fields) -> dict:
 
 # ---------- 网络与外部命令 ----------
 
+class _FollowAll(urllib.request.HTTPRedirectHandler):
+    """Python 3.11 之前的 urllib 不跟随 308 跳转，打开这类网站直接报错；macOS 自带的 Python 3.9 就是这样。308 和 307 一样保留原请求，按 307 跟随。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, 307 if code == 308 else code, msg, headers, newurl)
+
+    http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302
+
+
+_OPENER = urllib.request.build_opener(_FollowAll)
+
+
 def http_get(url: str, timeout: int = 30, headers: dict | None = None) -> tuple[str, str]:
     """返回 (最终 URL, 文本)。处理 gzip/deflate 与字符集。"""
     req = urllib.request.Request(
@@ -92,7 +104,7 @@ def http_get(url: str, timeout: int = 30, headers: dict | None = None) -> tuple[
             **(headers or {}),
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _OPENER.open(req, timeout=timeout) as resp:
         raw = resp.read()
         enc = (resp.headers.get("Content-Encoding") or "").lower()
         if enc == "gzip":
@@ -337,6 +349,8 @@ def load_paths_md(project_root: Path | None = None) -> dict:
         if p.exists():
             out = {}
             for m in re.finditer(r"^\|\s*`([A-Z_]+)`\s*\|\s*`([^`]+)`\s*\|", p.read_text(encoding="utf-8"), re.M):
+                if m.group(2).startswith("<"):  # 模板里没填的占位符，当作没配置
+                    continue
                 out[m.group(1)] = os.path.expanduser(m.group(2))
             return out
     return {}

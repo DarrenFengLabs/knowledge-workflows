@@ -26,6 +26,6 @@ python3 scripts/archive_to_lark.py run --test-folder <配置里的 test_folder> 
 | 单个 `~` 变成删除线 | 单个 `~` 加反斜杠；`~~删除线~~` 不动 |
 | 两个相邻格式之间的空格被吞（如 `**加粗** *斜体*`） | 换成不换行空格 |
 | 飞书不支持的 HTML 标签去掉标签、保留文字，报告里出现“Unsupported tag”提示 | 不处理：文字还在，不影响核对 |
-| `<span text-color="gray">` 灰色字生效，里面的加粗、下划线照常；`<span style="color:…">` 的颜色会丢 | 把 fulltext-clip 双语稿英文原文的 `<span style="color:#8f959e">` 换成飞书的灰色字（`GRAY_OPEN`）。核对只比文字，这一步失效时灰色会丢、核对照样通过，所以两边要一起改（见仓库 AGENTS.md「维护 skill」） |
+| `<span text-color="gray">` 灰色字生效，里面的加粗、下划线照常；`<span style="color:…">` 的颜色会丢 | 把 fulltext-clip 双语稿英文原文的 `<span style="color:#8f959e">` 换成飞书的灰色字（`GRAY_OPEN`）。核对只比文字，这一步失效时灰色会丢、核对照样通过，所以两边要一起改（见仓库 MAINTAINING.md） |
 | 网络图片由飞书服务器下载，推特等境外图床下载失败 | 图片全部先在本机备好，按 `@./` 本地图上传；公众号图床下载时要带来源头（Referer） |
 | `$100` 这类金额 | 原样保留，不用处理 |

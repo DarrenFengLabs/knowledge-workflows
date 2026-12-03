@@ -8,3 +8,7 @@ __pycache__/
 *.pem
 *.key
 cookies.txt
+
+# Claude Code 的本机设置与个人指令
+.claude/settings.local.json
+CLAUDE.local.md

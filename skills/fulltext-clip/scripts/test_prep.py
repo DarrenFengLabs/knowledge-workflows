@@ -276,6 +276,57 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("断在句中的接缝", d.stdout)
 
 
+class Fetch(unittest.TestCase):
+    def test_follows_308(self):
+        """macOS 自带的 Python 3.9 不跟随 308；用本机起的小服务确认 http_get 能跟过去。"""
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        from cliplib.common import http_get
+
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/old":
+                    self.send_response(308)
+                    self.send_header("Location", "/new")
+                    self.end_headers()
+                    return
+                body = "<html><head><meta charset='utf-8'></head><body>正文</body></html>".encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            final, text = http_get(f"http://127.0.0.1:{srv.server_port}/old", timeout=5)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertTrue(final.endswith("/new"))
+        self.assertIn("正文", text)
+
+
+class Config(unittest.TestCase):
+    def test_placeholders_ignored(self):
+        """照模板复制、只填了两项时，没填的占位符不能被当成路径。"""
+        from cliplib.common import load_paths_md
+
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / ".local").mkdir()
+            (Path(d) / ".local" / "paths.md").write_text(
+                "| 变量 | 值 |\n|---|---|\n| `OUTPUT_DIR` | `/tmp/out` |\n"
+                "| `WHISPER_MODEL` | `<按需：whisper.cpp 模型文件>` |\n", encoding="utf-8")
+            paths = load_paths_md(Path(d))
+        self.assertEqual(paths.get("OUTPUT_DIR"), "/tmp/out")
+        self.assertNotIn("WHISPER_MODEL", paths)
+
+
 class Stats(unittest.TestCase):
     def test_lower_latin_and_mode(self):
         items = [{"text": "我们做的是sel社会情感学习，之前在vc行业，做ai相关。", "label": None, "ts": None}] * 30

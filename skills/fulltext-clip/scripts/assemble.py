@@ -51,7 +51,7 @@ def size_text(body: str, bilingual: bool) -> str:
 
 
 def properties(meta: dict, sheet: dict, body: str, bilingual: bool, stats: dict | None = None) -> str:
-    """成品开头的属性区，和主库的知识模版一致（创建时间、tags），再加来源的几项，整篇复制进主库就能直接用。"""
+    """成品开头的属性区，和作者 Obsidian 库的笔记模板一致（创建时间、tags），再加来源的几项，整篇放进 Obsidian 库就能直接用。"""
     title = sheet.get("title") or meta.get("title") or "未注明"
     url = sheet.get("url") if "url" in sheet else meta.get("url")
     published = sheet.get("published") or meta.get("published_date") or "未注明"
